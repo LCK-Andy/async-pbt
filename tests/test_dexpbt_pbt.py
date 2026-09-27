@@ -822,5 +822,3 @@ def test_installed_rl_games_loop_terminal_and_completed_resume(tmp_path):
         assert updates == [1] and resets == ["init", "reset"] and len(saves) == 1
         assert final_path.read_bytes() == final_bytes
         assert runtime.resume_metadata(final_path)["terminal"]
-
-
