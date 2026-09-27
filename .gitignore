@@ -1,0 +1,41 @@
+# Python and build outputs
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.eggs/
+.venv/
+venv/
+
+# Test and tool caches
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+.tox/
+
+# Local credentials and editor state
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+.idea/
+.vscode/
+.DS_Store
+
+# Training output and binary model artifacts (not release sources)
+runs/
+logs/
+outputs/
+checkpoints/
+pbt_workspace/
+*.pth
+*.pt
+*.onnx
+*.pkl
+*.pickle
+events.out.tfevents.*
