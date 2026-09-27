@@ -1,0 +1,24 @@
+cff-version: 1.2.0
+message: >-
+  If you use async-pbt in research, cite this software and identify the exact
+  release or commit used. This is research-grade RL-Games asynchronous PBT,
+  not an exact DexPBT reproduction or evidence of superiority.
+title: "async-pbt: research-grade asynchronous PBT for RL-Games"
+type: software
+authors:
+  - name: LCK-Andy
+    website: "https://github.com/LCK-Andy"
+repository-code: "https://github.com/LCK-Andy/async-pbt"
+license: BSD-3-Clause
+abstract: >-
+  A standalone extraction of asynchronous population-based training utilities
+  with completed-episode selection, bounded mutation, recipient-owned restart
+  state, and an optional RL-Games integration. Includes adapted Isaac Lab PBT
+  code with retained upstream attribution. See docs/provenance.md for origins
+  and limitations. No benchmark superiority or exact paper replication is
+  claimed.
+keywords:
+  - population-based training
+  - reinforcement learning
+  - asynchronous optimization
+  - rl-games

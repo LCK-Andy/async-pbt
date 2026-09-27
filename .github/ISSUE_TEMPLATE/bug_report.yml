@@ -1,0 +1,43 @@
+name: Bug report
+description: Report a reproducible defect in the core or RL-Games integration.
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        Do not attach credentials, private machine addresses, checkpoints, or
+        private training logs. Use a minimal synthetic reproduction and redact
+        identifying paths. Checkpoints can execute code when deserialized.
+  - type: input
+    id: revision
+    attributes:
+      label: Package version or commit
+      description: Identify the exact async-pbt revision used.
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Python, OS, and optional RL-Games/torch versions. No hostnames or credentials.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Minimal reproduction
+      description: Commands or a short synthetic example; mention member count and workspace ownership.
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Expected and observed behavior
+      description: Include a redacted traceback or relevant small record if helpful.
+    validations:
+      required: true
+  - type: textarea
+    id: checks
+    attributes:
+      label: Checks already performed
+      description: State tests run and whether this used a mock trainer or real training.
