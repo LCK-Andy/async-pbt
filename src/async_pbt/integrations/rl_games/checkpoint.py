@@ -5,9 +5,11 @@
 """RL-Games full-state checkpoint publication boundary."""
 
 import os
+import tempfile
 import time
 from pathlib import Path
-from ...pbt_utils import atomic_yaml
+
+from ...pbt_utils import atomic_yaml, fsync_dir, set_shared_mode, sha256_file
 from .runtime import effective_params
 
 
@@ -19,9 +21,24 @@ def save_pbt_checkpoint(workspace_dir, curr_policy_score, curr_iter, algo, param
     root.mkdir(parents=True, exist_ok=True)
     checkpoint = root / ("final.pth" if metadata.get("terminal") else f"{curr_iter:012d}.pth")
     companion = checkpoint.with_suffix(".yaml")
-    temporary = checkpoint.with_suffix(".pth.tmp")
-    torch.save(algo.get_full_state_weights(), temporary)
-    os.replace(temporary, checkpoint)
+
+    # Unique temporary name, fsynced file, atomic rename, fsynced directory.
+    # The digest travels with the metadata so a later load can detect a
+    # truncated or replaced checkpoint before calling torch.load.
+    fd, temporary = tempfile.mkstemp(prefix=".checkpoint-", suffix=".pth.tmp", dir=root)
+    os.close(fd)
+    try:
+        torch.save(algo.get_full_state_weights(), temporary)
+        with open(temporary, "rb") as stream:
+            os.fsync(stream.fileno())
+        set_shared_mode(temporary)
+        os.replace(temporary, checkpoint)
+        fsync_dir(root)
+        digest = sha256_file(checkpoint)
+        size = checkpoint.stat().st_size
+    finally:
+        Path(temporary).unlink(missing_ok=True)
+
     record = {
         "schema_version": 2,
         "iteration": int(curr_iter),
@@ -30,6 +47,8 @@ def save_pbt_checkpoint(workspace_dir, curr_policy_score, curr_iter, algo, param
         "epoch": int(algo.epoch_num),
         "params": effective_params(algo, params),
         "checkpoint": str(checkpoint.resolve()),
+        "checkpoint_sha256": digest,
+        "checkpoint_size_bytes": size,
         "pbt_checkpoint": str(companion.resolve()),
         "experiment_name": algo.experiment_name,
         "created_at": time.time(),

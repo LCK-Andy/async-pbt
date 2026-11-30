@@ -7,8 +7,9 @@ import json
 import math
 import re
 import warnings
-import yaml
 from pathlib import Path
+
+import yaml
 
 PREFIX = "agent.params.config."
 SUPPORTED = {"learning_rate", "entropy_coef", "grad_norm", "kl_threshold"}
@@ -184,7 +185,15 @@ def install_restore(algo, params, metadata=None, *, preserve_raw=False, explicit
 
     def wrapped(checkpoint, *args, **kwargs):
         import tempfile
+
         import torch
+
+        # A published companion can carry a SHA-256 digest. Verify it before
+        # torch.load so a truncated/replaced checkpoint fails with a clear error.
+        if metadata:
+            from ...pbt_utils import verify_checkpoint_integrity
+
+            verify_checkpoint_integrity(checkpoint, metadata)
 
         # RL-Games restores before torch.compile, but saves after compilation.
         # Adapt trusted local full checkpoints at this public boundary, not by

@@ -14,6 +14,7 @@ from rl_games.common.algo_observer import AlgoObserver
 
 from ... import pbt_utils
 from ...mutation import mutate
+from ...observability import EventLog, write_manifest
 from ...pbt_cfg import PbtCfg
 from .checkpoint import save_pbt_checkpoint
 from .runtime import (
@@ -105,6 +106,17 @@ class PbtAlgoObserver(AlgoObserver):
         self.curr_policy_dir = os.path.join(self.ws_dir, f"{self.cfg.policy_idx:03d}")
         if self.cfg.enabled:
             os.makedirs(self.curr_policy_dir, exist_ok=True)
+            # The first member writes the population manifest; later members
+            # keep that environment snapshot intact.
+            write_manifest(
+                self.ws_dir,
+                self.cfg.__dict__,
+                argv=self.original_argv,
+                extra={"entrypoint": sys.argv[0]},
+            )
+            self.events = EventLog(os.path.join(self.curr_policy_dir, "events.jsonl"), member=self.cfg.policy_idx)
+        else:
+            self.events = None
         _, cli_params, _ = split_overrides(self.original_argv[1:])
         explicit = {"agent." + key: value for key, value in cli_params.items() if "agent." + key in self.pbt_params}
         install_restore(algo, self.pbt_params, self.resume, preserve_raw=True, explicit_overrides=explicit)
@@ -161,6 +173,8 @@ class PbtAlgoObserver(AlgoObserver):
         if own is not None:
             own["selection_diagnostics"] = diagnostics
             pbt_utils.atomic_yaml(own["pbt_checkpoint"], own)
+        if self.events is not None:
+            self.events.emit("selection", frame=current, **diagnostics)
         print(
             "[pbt-selection] " + json.dumps({"member": self.cfg.policy_idx, "frame": current, **diagnostics}),
             flush=True,
@@ -175,6 +189,14 @@ class PbtAlgoObserver(AlgoObserver):
             self._selection_reason = reason
             for name in ("donor_records", "eligible_donors", "comparable_pairs"):
                 writer.add_scalar(f"pbt/{name}", diagnostics.get(name, 0), current)
+            if diagnostics.get("best_p_better") is not None:
+                writer.add_scalar("pbt/selection_best_p_better", diagnostics["best_p_better"], current)
+            if diagnostics.get("best_effect") is not None:
+                writer.add_scalar("pbt/selection_best_effect", diagnostics["best_effect"], current)
+            if diagnostics.get("holm_significant_pairs") is not None:
+                writer.add_scalar(
+                    "pbt/selection_holm_significant_pairs", diagnostics["holm_significant_pairs"], current
+                )
             if own is not None:
                 writer.add_scalar("pbt/objective_valid", int(own["objective_valid"]), current)
                 writer.add_scalar("pbt/fresh_episodes", own["evaluation_diagnostics"]["fresh_episodes"], current)
@@ -265,9 +287,43 @@ class PbtAlgoObserver(AlgoObserver):
             segment_rollouts=self.segment_rollouts,
             cold_first_19=self.segment_rollouts <= 19,
         )
-        pbt_utils.cleanup({}, self.curr_policy_dir, max_yaml=3 if self.count_objective else 50)
+        removed = pbt_utils.cleanup(
+            {},
+            self.curr_policy_dir,
+            keep_back=3 if self.count_objective else 20,
+            max_yaml=3 if self.count_objective else 50,
+        )
+        if self.events is not None:
+            self.events.emit(
+                "publication",
+                frame=current,
+                iteration=iteration,
+                score=score,
+                objective_valid=bool(evaluations),
+                checkpoint=own["checkpoint"],
+                checkpoint_sha256=own.get("checkpoint_sha256"),
+                evaluations={
+                    key: {
+                        "success_rate": group.get("success_rate"),
+                        "progress": group.get("progress"),
+                        "completed_episodes": group["completed_episodes"],
+                    }
+                    for key, group in evaluations.items()
+                },
+                evaluation_diagnostics=own["evaluation_diagnostics"],
+                removed=removed,
+            )
         if terminal:
             self._report_selection(own, {"reason": "terminal", "donor": None})
+            if self.events is not None:
+                self.events.emit(
+                    "terminal",
+                    frame=current,
+                    epoch=int(self.algo.epoch_num),
+                    checkpoint=own["checkpoint"],
+                    checkpoint_sha256=own.get("checkpoint_sha256"),
+                    score=score if evaluations else None,
+                )
             print(
                 f"[pbt] final_checkpoint frame={current} epoch={self.algo.epoch_num} path={own['checkpoint']} "
                 f"objective={self.cfg.objective} score={score if evaluations else None} "
@@ -382,6 +438,7 @@ class PbtAlgoObserver(AlgoObserver):
             print("[pbt] Donor pruned during copy; defer to the next fresh tournament", flush=True)
             return
         event = resume_metadata(checkpoint, metadata)
+        changed = {key: [donor["params"][key], value] for key, value in new_params.items() if donor["params"][key] != value}
         print(
             "[pbt-replacement] "
             + json.dumps(
@@ -394,13 +451,24 @@ class PbtAlgoObserver(AlgoObserver):
                     "recipient_previous_lineage": self.lineage,
                     "copy_only": self.cfg.copy_only,
                     "checkpoint_copy_seconds": event["checkpoint_copy_seconds"],
-                    "changed_parameters": {
-                        k: [donor["params"][k], v] for k, v in new_params.items() if donor["params"][k] != v
-                    },
+                    "changed_parameters": changed,
                 }
             ),
             flush=True,
         )
+        if self.events is not None:
+            self.events.emit(
+                "replacement",
+                frame=current,
+                donor=donor_id,
+                lineage=event["lineage"],
+                donor_lineage=event["donor_lineage"],
+                recipient_previous_lineage=self.lineage,
+                copy_only=self.cfg.copy_only,
+                checkpoint_copy_seconds=event["checkpoint_copy_seconds"],
+                checkpoint_sha256=event.get("checkpoint_sha256"),
+                changed_parameters=changed,
+            )
         command = restart_command(self.original_argv, sys.executable, checkpoint, metadata, new_params)
         self.algo.writer.flush()
         self.algo.writer.close()

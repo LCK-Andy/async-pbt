@@ -2,10 +2,10 @@
 
 import json
 import math
-import torch
 from pathlib import Path
 
 import pytest
+import torch
 
 from async_pbt.integrations.rl_games import best_checkpoint as best
 

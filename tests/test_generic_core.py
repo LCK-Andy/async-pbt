@@ -6,10 +6,10 @@ import sys
 import types
 
 import pytest
+from test_dexpbt_pbt import FakeAlgo, config
 
 from async_pbt import CompletedEpisodes, EpisodeWindow, PbtCfg, select_donor
 from async_pbt.integrations.rl_games import MultiObserver, PbtAlgoObserver
-from test_dexpbt_pbt import FakeAlgo, config
 
 
 def info(success=0, total_return=-40, count=4, condition=None):
@@ -175,6 +175,7 @@ def test_generic_selection_rejects_malformed_published_batches():
 def test_native_scheduler_parameter_ownership_without_adaptive_algorithm_attribute():
     from rl_games.algos_torch.a2c_continuous import A2CAgent
     from rl_games.common.schedulers import AdaptiveScheduler, IdentityScheduler
+
     from async_pbt.integrations.rl_games.runtime import PREFIX, apply_effective_params, effective_params
 
     # Use native agent type and actual scheduler classes, with only the public
@@ -235,6 +236,7 @@ def test_directory_sets_shared_workspace_not_member_train_dir(tmp_path):
 @pytest.mark.parametrize("override", [None, 0.0007])
 def test_raw_checkpoint_preserves_optimizer_lr_unless_cli_explicit(tmp_path, override):
     import torch
+
     from async_pbt.integrations.rl_games.runtime import PREFIX
 
     settings = config()

@@ -12,6 +12,8 @@ Asynchronous population-based training for **RL-Games**, with checkpoint inherit
 - Preserves recipient progress and mutation RNG while inheriting donor training state.
 - Applies bounded mutations to supported PPO hyperparameters.
 - Retains historical best checkpoints and donor-lineage records.
+- Writes a population manifest, per-member JSONL events, and SHA-256 checkpoint
+  integrity records for reproducibility and audit.
 - Offers optional bounded Gaussian exploration for compatible RL-Games policies.
 
 The core imports without Isaac Sim, Torch, or RL-Games. Training integration is optional. Robot assets, simulator tasks, pretrained checkpoints, and remote deployment scripts are not included.
@@ -52,6 +54,7 @@ The package separates population configuration, mutation, and episode evidence f
 
 - [Configuration and episode evidence](docs/configuration.md)
 - [Checkpoint and restart semantics](docs/checkpoints.md)
+- [Manifest, events, and selection diagnostics](docs/observability.md)
 - [Isaac Lab integration and extraction boundaries](docs/isaaclab.md)
 - [Validation and limitations](docs/validation.md)
 - [Source provenance](docs/provenance.md)

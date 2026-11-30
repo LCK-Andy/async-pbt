@@ -4,16 +4,18 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """Atomic PBT publications and completed-episode comparison (no simulator imports)."""
 
+import hashlib
 import json
 import math
 import os
 import random
-import shutil
+import tempfile
 import time
 import warnings
-import yaml
 from collections import deque
 from pathlib import Path
+
+import yaml
 
 from .objectives import exact_condition, objective_for
 from .pbt_cfg import PbtCfg
@@ -77,12 +79,95 @@ def filter_params(params, keys):
 
 def atomic_yaml(path, data):
     path = Path(path)
-    temporary = path.with_suffix(path.suffix + ".tmp")
-    with temporary.open("w") as stream:
-        yaml.safe_dump(data, stream)
-        stream.flush()
-        os.fsync(stream.fileno())
-    os.replace(temporary, path)
+    parent = path.parent
+    parent.mkdir(parents=True, exist_ok=True)
+    fd, temporary = tempfile.mkstemp(prefix=f".{path.name}-", suffix=".tmp", dir=parent)
+    try:
+        with os.fdopen(fd, "w") as stream:
+            yaml.safe_dump(data, stream)
+            stream.flush()
+            os.fsync(stream.fileno())
+        set_shared_mode(temporary)
+        os.replace(temporary, path)
+        fsync_dir(parent)
+    finally:
+        Path(temporary).unlink(missing_ok=True)
+
+
+def atomic_json(path, data):
+    """Write JSON with the same temp-file, fsync, and atomic-replace protocol."""
+    path = Path(path)
+    parent = path.parent
+    parent.mkdir(parents=True, exist_ok=True)
+    fd, temporary = tempfile.mkstemp(prefix=f".{path.name}-", suffix=".tmp", dir=parent)
+    try:
+        with os.fdopen(fd, "w") as stream:
+            json.dump(data, stream, indent=2, sort_keys=True, allow_nan=False)
+            stream.write("\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        set_shared_mode(temporary)
+        os.replace(temporary, path)
+        fsync_dir(parent)
+    finally:
+        Path(temporary).unlink(missing_ok=True)
+
+
+def fsync_dir(path):
+    """Best-effort directory fsync so a rename survives a crash on POSIX filesystems."""
+    try:
+        fd = os.open(path, os.O_RDONLY)
+    except OSError:
+        return
+    try:
+        os.fsync(fd)
+    except OSError:
+        pass
+    finally:
+        os.close(fd)
+
+
+def set_shared_mode(path):
+    """mkstemp creates 0600 files; published artifacts stay readable by peer members."""
+    try:
+        os.chmod(path, 0o644)
+    except OSError:
+        pass
+
+
+def sha256_file(path, chunk_size=1 << 20):
+    digest = hashlib.sha256()
+    with Path(path).open("rb") as stream:
+        for chunk in iter(lambda: stream.read(chunk_size), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def copy_file_with_sha256(source, destination, chunk_size=1 << 20):
+    """Copy bytes while hashing and fsyncing them, returning the copied digest."""
+    digest = hashlib.sha256()
+    with Path(source).open("rb") as src, Path(destination).open("wb") as dst:
+        for chunk in iter(lambda: src.read(chunk_size), b""):
+            dst.write(chunk)
+            digest.update(chunk)
+        dst.flush()
+        os.fsync(dst.fileno())
+    return digest.hexdigest()
+
+
+def verify_checkpoint_integrity(path, metadata):
+    """Fail before torch.load when a published checkpoint was truncated or replaced."""
+    if not metadata:
+        return
+    expected = metadata.get("checkpoint_sha256")
+    if not expected:
+        return
+    actual = sha256_file(path)
+    if actual.lower() != str(expected).lower():
+        raise ValueError(f"Checkpoint checksum mismatch for {path}: expected {expected}, got {actual}")
+    expected_size = metadata.get("checkpoint_size_bytes")
+    if expected_size is not None and int(expected_size) != Path(path).stat().st_size:
+        raise ValueError(f"Checkpoint size mismatch for {path}: expected {expected_size} bytes")
 
 
 def load_pbt_ckpts(workspace_dir, cur_policy_id, num_policies, pbt_iteration):
@@ -108,28 +193,89 @@ def load_pbt_ckpts(workspace_dir, cur_policy_id, num_policies, pbt_iteration):
 
 
 def cleanup(checkpoints, policy_dir, keep_back=20, max_yaml=50):
-    # A selected donor is copied to recipient-owned files before restart, so pruning
-    # never invalidates a restart already prepared. A concurrent copy failure skips exploitation.
-    paths = sorted(Path(policy_dir).glob("[0-9]*.yaml"), reverse=True)
-    for path in paths[max_yaml:]:
-        path.with_suffix(".pth").unlink(missing_ok=True)
-        path.unlink(missing_ok=True)
+    """Prune old publications while protecting retained metadata and recent checkpoints.
+
+    A selected donor is copied to recipient-owned files before restart, so pruning
+    never invalidates a restart already prepared. Retention is deliberately
+    conservative: every checkpoint referenced by a retained YAML stays, the
+    newest ``keep_back`` checkpoint files stay even without metadata, and only
+    then are unreferenced files removed.
+    """
+    root = Path(policy_dir)
+    yamls = sorted(root.glob("[0-9]*.yaml"), key=lambda path: int(path.stem), reverse=True)
+    retained_yaml = yamls[:max_yaml]
+    protected = set()
+
+    # We are the only writer for this member. Remove leftovers from a crashed
+    # publication; they are hidden dotfiles and never part of the live record.
+    for stale in root.glob(".*.tmp"):
+        stale.unlink(missing_ok=True)
+
+    # Companion checkpoints of retained publications are always protected, even
+    # when the YAML cannot be parsed. A retained record may also point at an
+    # older checkpoint (for example after an explicit promotion), so protect
+    # that reference as well.
+    for path in retained_yaml:
+        protected.add((root / f"{path.stem}.pth").resolve())
+        try:
+            record = yaml.safe_load(path.read_text())
+        except (OSError, yaml.YAMLError):
+            continue
+        if isinstance(record, dict) and record.get("checkpoint"):
+            protected.add(Path(record["checkpoint"]).resolve())
+
+    # Records explicitly supplied by the caller are live references too.
+    for record in (checkpoints or {}).values():
+        if isinstance(record, dict) and record.get("checkpoint"):
+            protected.add(Path(record["checkpoint"]).resolve())
+
+    # Keep a small raw recovery buffer independent of metadata count.
+    pths = sorted(root.glob("[0-9]*.pth"), key=lambda path: int(path.stem), reverse=True)
+    protected.update(path.resolve() for path in pths[: max(0, int(keep_back))])
+
+    keep_yaml = {path.resolve() for path in retained_yaml}
+    removed = {"yaml": 0, "checkpoints": 0}
+    for path in yamls:
+        if path.resolve() not in keep_yaml:
+            path.unlink(missing_ok=True)
+            removed["yaml"] += 1
+    for path in pths:
+        if path.resolve() not in protected:
+            path.unlink(missing_ok=True)
+            removed["checkpoints"] += 1
+    return removed
 
 
 def stage_restart(policy_dir, donor, recipient, params):
     started = time.time()
     tick = time.monotonic()
     root = Path(policy_dir) / "restart"
-    root.mkdir(exist_ok=True)
+    root.mkdir(parents=True, exist_ok=True)
     checkpoint = root / "checkpoint.pth"
-    temporary = root / "checkpoint.pth.tmp"
-    shutil.copyfile(donor["checkpoint"], temporary)
-    os.replace(temporary, checkpoint)
+
+    # Copy into a unique temporary file, fsync it, then atomically publish it.
+    # The digest makes a truncated/replaced donor fail before the recipient
+    # restarts, rather than during a later torch.load.
+    fd, temporary = tempfile.mkstemp(prefix=".checkpoint-", suffix=".pth.tmp", dir=root)
+    os.close(fd)
+    try:
+        digest = copy_file_with_sha256(donor["checkpoint"], temporary)
+        if donor.get("checkpoint_sha256") and digest != donor["checkpoint_sha256"]:
+            raise ValueError("Donor checkpoint changed while staging the restart")
+        size = Path(temporary).stat().st_size
+        set_shared_mode(temporary)
+        os.replace(temporary, checkpoint)
+        fsync_dir(root)
+    finally:
+        Path(temporary).unlink(missing_ok=True)
+
     metadata = root / "checkpoint.yaml"
     record = {
         **donor,
         "params": params,
         "checkpoint": str(checkpoint.resolve()),
+        "checkpoint_sha256": digest,
+        "checkpoint_size_bytes": size,
         "policy_idx": recipient["policy_idx"],
         "recipient_frame": recipient["frame"],
         "recipient_epoch": recipient["epoch"],
@@ -329,11 +475,35 @@ def _evidence_rejection(group, cfg, frame, now, check_count=True, *, objective):
     return None
 
 
+def _normal_cdf(value):
+    return 0.5 * (1.0 + math.erf(value / math.sqrt(2.0)))
+
+
+def _holm_bonferroni(pvalues):
+    """Holm step-down adjusted p-values, returned in the input order."""
+    count = len(pvalues)
+    order = sorted(range(count), key=lambda index: pvalues[index])
+    adjusted = [1.0] * count
+    running = 0.0
+    for rank, index in enumerate(order):
+        running = max(running, min(1.0, pvalues[index] * (count - rank)))
+        adjusted[index] = running
+    return adjusted
+
+
 def select_donor(records, own, cfg, now=None, diagnostics=None, *, objective=None):
     """Success-first comparison, optionally explaining why no donor can be selected."""
     objective = objective if objective is not None else objective_for(cfg)
     stamp = time.time() if now is None else now
-    detail = {"donor_records": 0, "eligible_donors": 0, "comparable_pairs": 0, "rejections": {}}
+    detail = {
+        "donor_records": 0,
+        "eligible_donors": 0,
+        "comparable_pairs": 0,
+        "rejections": {},
+        "comparisons": [],
+        "comparison_count": 0,
+        "multiple_comparison": "holm_bonferroni_audit_only",
+    }
     rejections = detail["rejections"]
 
     def reject(reason):
@@ -389,8 +559,20 @@ def select_donor(records, own, cfg, now=None, diagnostics=None, *, objective=Non
                 continue
             detail["comparable_pairs"] += 1
             sr, dr = ours["success_rate"], theirs["success_rate"]
+            recipient_episodes = int(ours["completed_episodes"])
+            donor_episodes = int(theirs["completed_episodes"])
+            comparison = {
+                "donor": policy,
+                "condition": json.loads(key),
+                "recipient_episodes": recipient_episodes,
+                "donor_episodes": donor_episodes,
+            }
+
             if cfg.objective == "return":
-                improves = theirs["progress"] - ours["progress"] > cfg.threshold_abs
+                effect = theirs["progress"] - ours["progress"]
+                threshold = cfg.threshold_abs
+                improves = effect > threshold
+                comparison.update({"objective": "return", "effect": effect, "threshold": threshold})
             elif sr or dr:
                 # Binomial standard error with a finite-sample floor; no soft reward can
                 # overturn even a single measured success, and noisy ties never exploit.
@@ -401,11 +583,59 @@ def select_donor(records, own, cfg, now=None, diagnostics=None, *, objective=Non
                         for g in (ours, theirs)
                     )
                 )
-                improves = dr - sr > max(cfg.threshold_abs, cfg.threshold_std * se)
+                effect = dr - sr
+                threshold = max(cfg.threshold_abs, cfg.threshold_std * se)
+                improves = effect > threshold
+                if se > 0:
+                    p_better = 1.0 - _normal_cdf(effect / se)
+                    p_exceeds = 1.0 - _normal_cdf((threshold - effect) / se)
+                    ci_low, ci_high = effect - 1.96 * se, effect + 1.96 * se
+                else:
+                    p_better = 0.0 if effect > 0 else 1.0
+                    p_exceeds = 0.0 if improves else 1.0
+                    ci_low = ci_high = effect
+                comparison.update(
+                    {
+                        "objective": "success",
+                        "success_rate_recipient": sr,
+                        "success_rate_donor": dr,
+                        "effect": effect,
+                        "standard_error": se,
+                        "threshold": threshold,
+                        "p_better": p_better,
+                        "p_exceeds_threshold": p_exceeds,
+                        "ci95": [ci_low, ci_high],
+                    }
+                )
             else:
-                improves = cfg.progress_weight * (theirs["progress"] - ours["progress"]) > cfg.threshold_abs
+                effect = cfg.progress_weight * (theirs["progress"] - ours["progress"])
+                threshold = cfg.threshold_abs
+                improves = effect > threshold
+                comparison.update({"objective": "return_fallback", "effect": effect, "threshold": threshold})
+
+            comparison["improves"] = improves
+            detail["comparisons"].append(comparison)
             if improves:
                 candidates.append((0.0 if cfg.objective == "return" else dr, theirs["progress"], policy))
+
+    detail["comparison_count"] = len(detail["comparisons"])
+    pvalues = [item["p_better"] for item in detail["comparisons"] if "p_better" in item]
+    if pvalues:
+        adjusted = _holm_bonferroni(pvalues)
+        position = 0
+        for item in detail["comparisons"]:
+            if "p_better" in item:
+                item["p_better_holm"] = adjusted[position]
+                item["holm_significant"] = adjusted[position] <= 0.05
+                position += 1
+    if detail["comparisons"]:
+        best = max(detail["comparisons"], key=lambda item: item["effect"])
+        detail["best_effect"] = best["effect"]
+        detail["best_donor"] = best["donor"]
+        detail["best_p_better"] = min(pvalues) if pvalues else None
+        detail["holm_significant_pairs"] = sum(1 for item in detail["comparisons"] if item.get("holm_significant"))
+    # Keep diagnostics compact enough to live inside publication metadata.
+    detail["comparisons"] = detail["comparisons"][:50]
     if candidates:
         return finish("selected", max(candidates)[2])
     if not detail["donor_records"]:

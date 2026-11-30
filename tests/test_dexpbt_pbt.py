@@ -481,7 +481,6 @@ def test_publication_diagnostics_report_invalid_evidence_and_selection_gates(tmp
 
 def test_native_play_steps_stamps_actual_completion_frames_and_restore_offsets(tmp_path):
     import torch
-
     from rl_games.common.a2c_common import A2CBase
 
     pbt = load_module("pbt")
@@ -772,7 +771,6 @@ def test_terminal_callback_publishes_without_exploit_even_off_cadence(tmp_path, 
 
 def test_installed_rl_games_loop_terminal_and_completed_resume(tmp_path):
     import torch
-
     from rl_games.algos_torch.a2c_continuous import A2CAgent
 
     pbt = load_module("pbt")

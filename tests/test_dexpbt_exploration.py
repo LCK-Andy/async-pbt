@@ -1,10 +1,10 @@
 """CPU-only exploration contract tests; load the module without task registration/Isaac."""
 
 import math
-import torch
 from types import SimpleNamespace
 
 import pytest
+import torch
 from rl_games.algos_torch.models import ModelA2CContinuousLogStd
 
 from async_pbt.integrations.rl_games.exploration import ExplorationObserver

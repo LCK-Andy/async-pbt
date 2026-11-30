@@ -30,8 +30,8 @@ to the uniform profile and global diagnostics.
 
 import logging
 import math
-import torch
 
+import torch
 from rl_games.algos_torch.models import ModelA2CContinuousLogStd
 from rl_games.common.algo_observer import AlgoObserver
 

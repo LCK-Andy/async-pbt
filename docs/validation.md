@@ -2,13 +2,13 @@
 
 ## Initial release baseline
 
-Local validation uses Linux x86-64, Python **3.12.14**, CPU Torch **2.14.0+cpu**, RL-Games **1.6.5**, NumPy **2.5.3**, Gymnasium **1.3.0**, and PyYAML **6.0.3**. Python package metadata permits additional versions; this is not a claim that all combinations were tested. GitHub Actions exercises Python 3.12 with CPU Torch.
+Local validation uses Linux x86-64, Python **3.12.14**, CPU Torch **2.14.0+cpu**, RL-Games **1.6.5**, NumPy **2.5.3**, Gymnasium **1.3.0**, and PyYAML **6.0.3**. Python package metadata permits additional versions; this is not a claim that all combinations were tested. GitHub Actions exercises Python 3.12 with CPU Torch for the full suite, and Python 3.10–3.13 for the dependency-light core suite plus ruff.
 
 The package is research-grade. No task-acquisition, sample-efficiency, sim-to-real, or superiority claim follows from these checks.
 
 ## Checks
 
-The final local suite passed **112 tests**, including three real-process end-to-end tests. Seven expected warning occurrences describe legacy mutation-RNG fallback and the limits of raw checkpoints without PBT companion metadata; they are not suppressed or presented as full-fidelity restores.
+The suite now contains **127 tests**, including three real-process end-to-end tests and 15 dependency-light core tests. Seven expected warning occurrences describe legacy mutation-RNG fallback and the limits of raw checkpoints without PBT companion metadata; they are not suppressed or presented as full-fidelity restores.
 
 | Area | Evidence |
 |---|---|
@@ -23,6 +23,9 @@ The final local suite passed **112 tests**, including three real-process end-to-
 | Fresh evidence after replacement | Zero inherited episodes; first four new episodes ineligible, eight eligible |
 | Budget and best history | Recipient finishes its own budget; terminal reopen makes no additional updates; branch history and native best alias retained |
 | Process cleanup | Timed-out child process is terminated and reaped |
+| Retention and integrity | Cleanup honours referenced records and `keep_back`, removes orphan checkpoints, and leaves `final.pth`/`restart/` alone; SHA-256 and size are verified before restore; YAML/JSON/checkpoint writes use unique temp files, fsync, and atomic replace |
+| Observability | Manifest is written once per workspace; JSONL events append and parse |
+| Selection diagnostics | Effect, standard error, one-sided p-value, 95% CI, and Holm audit fields; the existing selection decision is unchanged |
 | Distribution | Source/wheel metadata checks, bundled license notices, core-only and fresh wheel installations |
 
 The deterministic replacement fixture controls the **selection evidence**, not the PPO task's training rewards. It is a lifecycle test, not evidence that a learned population naturally produces those score differences. Ordinary learning examples use actual completed-episode measurements and do not guarantee a replacement during a short run.
@@ -33,6 +36,8 @@ After installing the CPU dependencies and development extras documented in the R
 
 ```bash
 python -m pytest -q
+python -m pytest -q tests/core
+python -m ruff check src tests
 python -m async_pbt.examples.cpu_population --members 2 --smoke --workspace ./runs/smoke
 python -m async_pbt.examples.cpu_population --members 2 --workspace ./runs/learning
 python -m pip install build twine

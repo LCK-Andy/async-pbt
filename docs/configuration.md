@@ -71,3 +71,15 @@ For a different metric, supply an appropriate window/selector adapter to `PbtAlg
 ## Initialization and resume
 
 Native parameters are configured first. Resume companion parameters are then applied, followed by explicit command-line overrides. Initial diversity is for a fresh population, not a second randomization of resumed members. Use the integration's runtime helpers and preserve the original argument list so re-exec retains the task, device, population identity, and other launch choices.
+
+## Selection diagnostics and observability
+
+Each selection decision also reports effect sizes and uncertainty for every
+comparable donor/condition pair: `effect`, `standard_error`, `threshold`,
+`p_better`, `p_exceeds_threshold`, `ci95`, and Holm-Bonferroni audit fields.
+The threshold rule still decides; the new fields are for audit and analysis.
+See [observability](observability.md) for the full schema.
+
+The first member writes a population `manifest.json`. Each member appends
+`events.jsonl` with publication, selection, replacement, and terminal events.
+Both are best-effort: a write failure warns and training continues.

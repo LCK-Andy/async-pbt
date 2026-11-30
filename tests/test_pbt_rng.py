@@ -4,9 +4,9 @@ import copy
 import json
 import random
 import types
-import yaml
 
 import pytest
+import yaml
 from test_dexpbt_pbt import FakeAlgo, config, episode_info, load_module
 
 

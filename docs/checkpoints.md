@@ -16,6 +16,28 @@ Members publish a checkpoint and a metadata companion. Metadata is the publicati
 
 A recipient stages the selected donor checkpoint in recipient-owned storage before re-executing its entrypoint. Preserve the original launch arguments and use the supplied runtime helpers for resume metadata and explicit overrides. The CPU example demonstrates the complete wiring.
 
+## Integrity and retention
+
+Every published checkpoint record carries `checkpoint_sha256` and
+`checkpoint_size_bytes`. Staging a restart verifies the donor record, hashes the
+copy while writing it, and records the copy's digest. Restore verifies the
+digest and size before calling `torch.load`, so a truncated or replaced file
+fails with a clear error instead of a confusing deserialization failure.
+
+Publication uses a unique temporary file, a file fsync, an atomic replace, and
+a directory fsync. YAML metadata and JSON manifests use the same protocol.
+
+`pbt_utils.cleanup` retains:
+
+- the newest `max_yaml` publication records,
+- every checkpoint referenced by those retained records,
+- the newest `keep_back` checkpoint files as a raw recovery buffer,
+- unrelated files such as `final.pth` and `restart/`.
+
+Everything else is removed, including unreferenced orphan checkpoints and
+leftover `.tmp` files from a crashed publication. The member directory remains
+the unit of ownership; cleanup never reaches outside it.
+
 Checkpoint filenames and companion metadata form a protocol. Do not move individual files, edit member identifiers, or share a member directory between writers while a population is running.
 
 ## Evidence after replacement
