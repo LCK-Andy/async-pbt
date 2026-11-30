@@ -4,7 +4,9 @@
 
 `async-pbt` is a separate, research-grade RL-Games asynchronous PBT package.
 It is not an exact DexPBT reproduction, an official Isaac Lab or RL-Games
-release, or evidence of superiority over another training method.
+release, or evidence of superiority over another training method. Algorithmic
+references and lineage are recorded in [references](references.md); this page
+records code provenance and licensing.
 
 The extraction was reviewed against `leap-hand/LEAP_Hand_Isaac_Lab` at commit
 `c1b4b8151302481525f7718183573f2038fb6915`. Its initial PBT introduction is

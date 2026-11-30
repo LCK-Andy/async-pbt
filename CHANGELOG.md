@@ -19,6 +19,8 @@
   coverage floor for the full CPU suite.
 - Documentation: observability schema, checkpoint integrity/retention, and
   selection diagnostics.
+- Add related-work citations for PBT, Generalized PBT, PB2, DexPBT, LEAP Hand,
+  Isaac Lab, and RL-Games, with a `docs/references.md` page and BibTeX.
 
 ## 0.1.0
 

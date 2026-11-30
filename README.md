@@ -2,7 +2,9 @@
 
 Asynchronous population-based training for **RL-Games**, with checkpoint inheritance, bounded hyperparameter mutation, and auditable selection.
 
-`async-pbt` extracts training infrastructure developed for dexterous-manipulation experiments into a small standalone package. It is **research-grade software**, not an exact DexPBT paper reproduction, a cluster scheduler, or evidence that PBT outperforms independent training.
+`async-pbt` extracts training infrastructure developed for dexterous-manipulation experiments into a small standalone package. It is **research-grade software**, not an exact [DexPBT](docs/references.md) paper reproduction, a cluster scheduler, or evidence that PBT outperforms independent training.
+
+PBT itself is not a new idea, and this package does not claim it as one. See [related work and references](docs/references.md) for the lineage and citations.
 
 ## What it does
 
@@ -17,6 +19,19 @@ Asynchronous population-based training for **RL-Games**, with checkpoint inherit
 - Offers optional bounded Gaussian exploration for compatible RL-Games policies.
 
 The core imports without Isaac Sim, Torch, or RL-Games. Training integration is optional. Robot assets, simulator tasks, pretrained checkpoints, and remote deployment scripts are not included.
+
+## Related work and references
+
+Population-based training is not a new idea, and this package does not claim it as one. The main lineage is:
+
+| Work | Relationship |
+| --- | --- |
+| **PBT** — Jaderberg et al., 2017 | The foundational exploit/explore population-training method. |
+| **Generalized PBT** — Li et al., 2019 | A broader population-management framework; background, not a dependency. |
+| **PB2** — Parker-Holder et al., 2020 | A bandit-based alternative; explicitly not implemented here. |
+| **DexPBT** — Petrenko et al., 2023 | The closest published system for PBT in dexterous manipulation; not an exact reproduction. |
+
+The extracted integration also derives from the LEAP Hand / Isaac Lab PBT code and targets RL-Games 1.6.5. Full citations, DOIs, and BibTeX are in [references](docs/references.md). The contribution here is the standalone, auditable asynchronous restart and publication infrastructure, plus its documented boundaries — not the PBT algorithm itself.
 
 ## Install
 
@@ -55,6 +70,7 @@ The package separates population configuration, mutation, and episode evidence f
 - [Configuration and episode evidence](docs/configuration.md)
 - [Checkpoint and restart semantics](docs/checkpoints.md)
 - [Manifest, events, and selection diagnostics](docs/observability.md)
+- [Related work and references](docs/references.md)
 - [Isaac Lab integration and extraction boundaries](docs/isaaclab.md)
 - [Validation and limitations](docs/validation.md)
 - [Source provenance](docs/provenance.md)

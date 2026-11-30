@@ -2,7 +2,8 @@ cff-version: 1.2.0
 message: >-
   If you use async-pbt in research, cite this software and identify the exact
   release or commit used. This is research-grade RL-Games asynchronous PBT,
-  not an exact DexPBT reproduction or evidence of superiority.
+  not an exact DexPBT reproduction or evidence of superiority. The algorithmic
+  lineage is documented in docs/references.md.
 title: "async-pbt: research-grade asynchronous PBT for RL-Games"
 type: software
 authors:
@@ -22,3 +23,101 @@ keywords:
   - reinforcement learning
   - asynchronous optimization
   - rl-games
+references:
+  - type: article
+    title: Population Based Training of Neural Networks
+    authors:
+      - family-names: Jaderberg
+        given-names: Max
+      - family-names: Dalibard
+        given-names: Valentin
+      - family-names: Osindero
+        given-names: Simon
+      - family-names: Czarnecki
+        given-names: Wojciech M.
+      - family-names: Donahue
+        given-names: Jeff
+      - family-names: Razavi
+        given-names: Ali
+      - family-names: Vinyals
+        given-names: Oriol
+      - family-names: Green
+        given-names: Tim
+      - family-names: Dunning
+        given-names: Iain
+      - family-names: Simonyan
+        given-names: Karen
+      - family-names: Fernando
+        given-names: Chrisantha
+      - family-names: Kavukcuoglu
+        given-names: Koray
+    year: 2017
+    journal: arXiv preprint arXiv:1711.09846
+    url: "https://arxiv.org/abs/1711.09846"
+  - type: conference-paper
+    title: A Generalized Framework for Population Based Training
+    authors:
+      - family-names: Li
+        given-names: Ang
+      - family-names: Spyra
+        given-names: Ola
+      - family-names: Perel
+        given-names: Sagi
+      - family-names: Dalibard
+        given-names: Valentin
+      - family-names: Jaderberg
+        given-names: Max
+      - family-names: Gu
+        given-names: Chenjie
+      - family-names: Budden
+        given-names: David
+      - family-names: Harley
+        given-names: Tim
+      - family-names: Gupta
+        given-names: Pramod
+    year: 2019
+    collection-title: Proceedings of the 25th ACM SIGKDD International Conference on Knowledge Discovery & Data Mining
+    start: 1791
+    end: 1799
+    doi: "10.1145/3292500.3330649"
+  - type: conference-paper
+    title: Provably Efficient Online Hyperparameter Optimization with Population-Based Bandits
+    authors:
+      - family-names: Parker-Holder
+        given-names: Jack
+      - family-names: Nguyen
+        given-names: Vu
+      - family-names: Roberts
+        given-names: Stephen
+    year: 2020
+    collection-title: Advances in Neural Information Processing Systems
+    volume: 33
+    url: "https://arxiv.org/abs/2002.02518"
+  - type: conference-paper
+    title: "DexPBT: Scaling up Dexterous Manipulation for Hand-Arm Systems with Population Based Training"
+    authors:
+      - family-names: Petrenko
+        given-names: Aleksei
+      - family-names: Allshire
+        given-names: Arthur
+      - family-names: State
+        given-names: Gavriel
+      - family-names: Handa
+        given-names: Ankur
+      - family-names: Makoviychuk
+        given-names: Viktor
+    year: 2023
+    collection-title: "Robotics: Science and Systems XIX"
+    doi: "10.15607/RSS.2023.XIX.037"
+  - type: conference-paper
+    title: "LEAP Hand: Low-Cost, Efficient, and Anthropomorphic Hand for Robot Learning"
+    authors:
+      - family-names: Shaw
+        given-names: Kenneth
+      - family-names: Agarwal
+        given-names: Ananye
+      - family-names: Pathak
+        given-names: Deepak
+    year: 2023
+    collection-title: "Robotics: Science and Systems XIX"
+    doi: "10.15607/RSS.2023.XIX.089"
